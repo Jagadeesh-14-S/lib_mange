@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Library Management System</title>
+    <style>
+        :root {
+            --bg-color: #f0f4f3;
+            --primary-dark: #2c3e50;
+            --success-green: #2ecc71;
+            --danger-red: #e74c3c;
+            --card-bg: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+
+        header { text-align: center; margin-bottom: 30px; }
+        h1 { color: var(--primary-dark); font-size: 2.5rem; display: flex; align-items: center; justify-content: center; gap: 15px; }
+
+        /* Form Styling */
+        .form-container {
+            background: white;
+            max-width: 700px;
+            margin: 0 auto 30px auto;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
+        input { padding: 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
+
+        /* Toolbar */
+        .toolbar { display: flex; justify-content: center; gap: 10px; margin-bottom: 40px; flex-wrap: wrap; }
+        
+        button { padding: 10px 18px; border: none; border-radius: 5px; cursor: pointer; font-weight: 600; transition: 0.2s; }
+        button:hover { opacity: 0.8; }
+
+        .btn-blue { background: #34495e; color: white; }
+        .btn-green { background: var(--success-green); color: white; width: 100%; grid-column: 1 / -1; margin-top: 10px;}
+        .btn-red { background: var(--danger-red); color: white; }
+        
+        /* Grid and Cards */
+        #books-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 25px; max-width: 1200px; margin: 0 auto; }
+        
+        .book-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            border-top: 8px solid var(--success-green);
+            display: flex;
+            flex-direction: column;
+            text-align: left;
+        }
+
+        .book-card.out-of-stock { border-top-color: var(--danger-red); }
+        .book-card h3 { margin: 0 0 10px 0; color: var(--primary-dark); }
+        .book-info { font-size: 0.95rem; color: #666; margin-bottom: 15px; line-height: 1.6; }
+
+        .stock-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+        }
+
+        .stock-label { font-weight: bold; color: var(--success-green); }
+        .out-of-stock .stock-label { color: var(--danger-red); }
+
+        .delete-btn { background: var(--danger-red); color: white; width: 100%; padding: 12px; border-radius: 6px; margin-top: auto; }
+        .qty-controls button { padding: 2px 10px; background: #fff; color: #333; border: 1px solid #ccc; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>📚 Library Management System</h1>
+
+        <div class="form-container">
+            <h3 style="margin-top:0">➕ Add New Book</h3>
+            <div class="form-grid">
+                <input type="text" id="title" placeholder="Book Title">
+                <input type="text" id="author" placeholder="Author">
+                <input type="text" id="category" placeholder="Category">
+                <input type="number" id="year" placeholder="Year">
+                <input type="number" id="copies" placeholder="Copies">
+                <button class="btn-green" onclick="addBook()">Add to List</button>
+            </div>
+        </div>
+
+        <div class="toolbar">
+            <button class="btn-blue" onclick="getBooks()">Show All</button>
+            <button class="btn-blue" onclick="filterBooks('Fiction')">type</button>
+            <button class="btn-blue" onclick="filterByYear(2015)">After 2015</button>
+            <button class="btn-red" onclick="removeEmpty()">Remove Empty</button>
+        </div>
+    </header>
+
+    <div id="books-grid"></div>
+
+    <script>
+        const API_URL = "http://localhost:5000/books";
+        let allBooks = []; // Local cache for filtering
+
+        // FETCH ALL
+        async function getBooks() {
+            try {
+                const res = await fetch(API_URL);
+                allBooks = await res.json();
+                renderBooks(allBooks);
+            } catch (err) { console.error("Error:", err); }
+        }
+
+        // RENDER
+        function renderBooks(data) {
+            const container = document.getElementById("books-grid");
+            container.innerHTML = "";
+            data.forEach(book => {
+                const isOutOfStock = book.availableCopies <= 0;
+                const card = document.createElement("div");
+                card.className = `book-card ${isOutOfStock ? 'out-of-stock' : ''}`;
+                card.innerHTML = `
+                    <h3>${book.title}</h3>
+                    <div class="book-info">✍️ ${book.author}<br>📁 ${book.category} | 📅 ${book.publishedYear}</div>
+                    <div class="stock-row">
+                        <span class="stock-label">${isOutOfStock ? 'Out of Stock' : 'Stock: ' + book.availableCopies}</span>
+                        <div class="qty-controls">
+                            <button onclick="updateQty('${book._id}', 1)">+</button>
+                            <button onclick="updateQty('${book._id}', -1)">-</button>
+                        </div>
+                    </div>
+                    <button class="delete-btn" onclick="deleteBook('${book._id}')">Delete</button>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // ADD (POST)
+        async function addBook() {
+            const body = {
+                title: document.getElementById('title').value,
+                author: document.getElementById('author').value,
+                category: document.getElementById('category').value,
+                publishedYear: document.getElementById('year').value,
+                availableCopies: document.getElementById('copies').value
+            };
+            await fetch(API_URL, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(body)
+            });
+            getBooks();
+        }
+
+        // MODIFY QUANTITY (PUT)
+        async function updateQty(id, change) {
+            const book = allBooks.find(b => b._id === id);
+            const newCount = parseInt(book.availableCopies) + change;
+            if (newCount < 0) return;
+
+            await fetch(`${API_URL}/${id}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ availableCopies: newCount })
+            });
+            getBooks();
+        }
+
+        // DELETE
+        async function deleteBook(id) {
+            if(confirm("Delete this book?")) {
+                await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
+                getBooks();
+            }
+        }
+
+        // FILTER LOGIC
+        function filterBooks(cat) {
+            const filtered = allBooks.filter(b => b.category === cat);
+            renderBooks(filtered);
+        }
+
+        function filterByYear(year) {
+            const filtered = allBooks.filter(b => b.publishedYear > year);
+            renderBooks(filtered);
+        }
+
+        function removeEmpty() {
+            const filtered = allBooks.filter(b => b.availableCopies > 0);
+            renderBooks(filtered);
+        }
+
+        window.onload = getBooks;
+    </script>
+</body>
+</html>
